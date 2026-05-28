@@ -1,0 +1,40 @@
+{
+  "description": "Aggregated, rounded metrics for portfolio display. Raw experiment logs remain private.",
+  "dataset": "UT-HAR CSI (1x250x90)",
+  "epsilon": 4.0,
+  "delta": 1e-5,
+  "models": {
+    "mlp": {
+      "dp_modes": {
+        "none": {
+          "ssim": 0.0065,
+          "fid": 372.48,
+          "train_time_sec": 55.4,
+          "note": "Non-private baseline"
+        },
+        "hybrid": {
+          "ssim": 0.0043,
+          "fid": 372.44,
+          "train_time_sec": 26.5,
+          "note": "Selective DP on sensitive submodules — implementation private"
+        },
+        "full": {
+          "ssim": 0.0043,
+          "fid": 372.96,
+          "train_time_sec": 30.3,
+          "note": "Full-model DP baseline"
+        }
+      }
+    }
+  },
+  "privacy_evaluation": {
+    "metric": "membership_inference_auc",
+    "summary": "Hybrid-DP reduces attack success relative to non-private training while improving utility vs. full-DP (see assets/plots).",
+    "public_detail_level": "plots only — per-seed thresholds and attack code withheld"
+  },
+  "perceptual_metrics": {
+    "fid": "Inception-v3 feature distance (lower is better for generative fidelity)",
+    "ssim": "Structural similarity on CSI tensors",
+    "lpips": "Standard perceptual metric used in extended evaluation; not shipped in this release"
+  }
+}

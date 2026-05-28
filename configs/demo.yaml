@@ -1,0 +1,34 @@
+# Portfolio demo configuration (no secrets, no local paths)
+project:
+  name: hybrid-dp-wifi-csi
+  task: csi_diffusion_privacy
+
+data:
+  # Place UT-HAR or other public CSI data under ./data after download
+  root: ./data
+  tensor_shape: [1, 250, 90]
+  notes: >
+    This release does not ship raw CSI recordings. Use public benchmarks such as
+    UT-HAR (see data/README.md) and keep private lab captures offline.
+
+model:
+  architectures: [mlp, unet]
+  default_arch: mlp
+  timesteps: 1000
+  hidden_dim: 64
+
+inference:
+  batch_size: 8
+  device: cuda
+  checkpoint: null  # set to path of your own trained weights
+
+evaluation:
+  metrics: [fid, ssim, lpips]
+  fid_backbone: inception_v3
+  note: FID/SSIM reported in results/metrics_summary.json; LPIPS follows standard perceptual eval
+
+privacy:
+  # High-level only — selective DP training code is not published
+  modes_documented: [none, full_dp, hybrid, hybrid_no_denoiser]
+  default_epsilon: 4.0
+  delta: 1.0e-5
