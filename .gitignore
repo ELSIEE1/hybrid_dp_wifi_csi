@@ -37,10 +37,10 @@ checkpoints/**
 *.ckpt
 *.safetensors
 
-# Experiment artifacts
-outputs/
-plots/
-logs/
+# Experiment artifacts (repo root only — keep assets/experiments/)
+/outputs/
+/plots/
+/logs/
 wandb/
 mlruns/
 results/samples/

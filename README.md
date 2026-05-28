@@ -1,251 +1,224 @@
-# Hybrid-DP WiFi CSI Diffusion
+# Hybrid-DP for Privacy-Preserving WiFi CSI Diffusion
 
-**Diffusion-based synthetic WiFi CSI generation with differential privacy for human sensing**
+[![Paper Companion](https://img.shields.io/badge/type-IEEE%20companion-blue)](https://github.com/ELSIEE1/hybrid_dp_wifi_csi)
+[![PyTorch](https://img.shields.io/badge/PyTorch-1.12+-ee4c2c)](https://pytorch.org)
+[![Topic](https://img.shields.io/badge/topic-WiFi%20CSI%20%2B%20DP-green)](#overview)
 
-PyTorch project that learns generative models over Channel State Information (CSI), produces synthetic CSI for WiFi sensing benchmarks, and evaluates fidelity with standard generative metrics. Includes production-style **inference code**, **UNet / MLP architectures**, and experiment summaries from UT-HAR–shaped tensors (`1 × 250 × 90`).
+Official companion repository for **Hybrid-DP**: differentially private, diffusion-based **synthetic WiFi CSI generation** for privacy-preserving human sensing.
 
-Built on the [SenseFi WiFi-CSI benchmark](https://github.com/Marsrocky/Awesome-WiFi-CSI-Sensing) stack.
-
----
-
-## What this project does
-
-| Area | Description |
-|------|-------------|
-| **WiFi CSI sensing** | Models CSI as spatial tensors for human activity / gesture recognition pipelines |
-| **Diffusion generation** | DDPM-style noise prediction with MLP and UNet backbones |
-| **Synthetic CSI** | Generate new CSI samples for data augmentation and sensing experiments |
-| **Benchmark evaluation** | FID, SSIM, and membership-inference audits across DP training modes |
-| **Architectures** | `ComplexDDPM_MLP` (lightweight) and `ComplexDDPM_UNet` (spatial) |
-| **Inference pipeline** | CLI demo to load checkpoints and export `.npy` synthetic batches |
-
-**Pipeline at a glance**
-
-```
-CSI tensors  →  Diffusion model (MLP / UNet)  →  Synthetic CSI  →  FID / SSIM / downstream sensing
-                      ↑
-              Hybrid-DP fine-tuning (ε, δ budgets)
-```
+**Repository:** [github.com/ELSIEE1/hybrid_dp_wifi_csi](https://github.com/ELSIEE1/hybrid_dp_wifi_csi)
 
 ---
 
-## Features
+## Overview
 
-- **Two generator backbones** — MLP noise predictor and UNet spatial denoiser for the same CSI shape
-- **Ready-to-run inference** — `demo/inference.py` with optional checkpoint loading
-- **Modular model code** — clean `src/models/` layout, easy to extend or plug into sensing pipelines
-- **Evaluation utilities** — batch SSIM in `src/metrics.py`; aggregated FID/SSIM in `results/metrics_summary.json`
-- **Experiment visuals** — DP mode comparisons (utility & privacy curves) under `assets/plots/`
-- **SenseFi-compatible context** — figures and data layout aligned with public WiFi-CSI benchmarks
-- **Hybrid-DP training modes** — `none`, `full`, `hybrid`, `hybrid_no_denoiser` studied in experiments (ε ∈ {1, 4, 8})
+Wireless Channel State Information (CSI) enables fine-grained human sensing, but generative models can **memorize** training subjects. This project proposes **Hybrid-DP**—a diffusion framework that:
+
+1. **Pretrains** a CSI noise predictor (MLP or UNet) on real tensors `(1 × 250 × 90)`
+2. **Fine-tunes** with **selective DP-SGD** on high-leakage submodules (encoder / bottleneck)
+3. **Generates** synthetic CSI for augmentation and downstream sensing
+4. **Evaluates** privacy–utility with **FID**, **SSIM**, and **membership-inference (MIA)** audits
+
+<p align="center">
+  <img src="assets/framework/hybrid_dp_pipeline.png" alt="Hybrid-DP pipeline" width="900"/>
+</p>
+
+| Capability | Description |
+|------------|-------------|
+| **Diffusion-based CSI generation** | DDPM-style MLP / UNet generators for WiFi sensing tensors |
+| **Hybrid-DP** | Selective noise injection vs. full-model DP and non-private baselines |
+| **Privacy-preserving AI** | Formal (ε, δ) budgets with MIA validation |
+| **Generative sensing** | Synthetic CSI for activity recognition pipelines |
+| **Inference release** | Load checkpoints and export `.npy` batches via CLI |
+
+---
+
+## Framework
+
+### Hybrid-DP diffusion + selective privacy
+
+Hybrid-DP applies **DP-SGD only to sensitive layers** (encoder, bottleneck), freezing low-risk parameters. This targets a better **privacy–utility–efficiency** point than full-model DP.
+
+| Stage | Module | Output |
+|-------|--------|--------|
+| Pretrain | `ComplexDDPM_MLP` / `ComplexDDPM_UNet` | Noise predictor on real CSI |
+| Fine-tune | Selective Opacus DP-SGD | DP modes: `none`, `full`, `hybrid`, `hybrid_no_denoiser` |
+| Generate | `model.generate()` | Synthetic CSI tensors |
+| Audit | FID · SSIM · MIA AUC / TPR@1%FPR | Privacy–utility curves |
+
+**DP modes studied:** `none` (baseline), `full` (global DP), `hybrid` (selective DP), `hybrid_no_denoiser` (MLP fast path).
+
+### Model architectures
+
+| Class | File | Role |
+|-------|------|------|
+| `UNet` | `src/models/unet.py` | Spatial encoder–decoder for CSI maps |
+| `ComplexDDPM_UNet` | `src/models/diffusion.py` | UNet diffusion generator |
+| `ComplexDDPM_MLP` | `src/models/diffusion.py` | Lightweight noise predictor + `generate()` |
+| `compute_ssim` | `src/metrics.py` | Batch structural-similarity metric |
+
+### Synthetic CSI visualization
+
+<p align="center">
+  <img src="assets/experiments/synthetic_csi/csi_tensor_preview.png" alt="Real vs synthetic CSI tensors" width="820"/>
+</p>
+
+*Representative amplitude maps: real CSI, Hybrid-DP synthetic CSI, and residual (demo visualization).*
+
+---
+
+## Experimental Results
+
+**Dataset:** UT-HAR CSI, shape `1×250×90` · **Privacy budget:** ε = 4, δ = 10⁻⁵ · **Backbone:** MLP (UNet trends consistent)
+
+### FID / SSIM — generative fidelity
+
+<p align="center">
+  <img src="assets/experiments/fidelity/fid_ssim_dp_modes.png" alt="FID and SSIM across DP modes" width="720"/>
+</p>
+
+| DP mode | SSIM ↑ | FID ↓ | Fine-tune time (s) |
+|---------|--------|-------|---------------------|
+| No DP | 0.0065 | 372.48 | 55.4 |
+| **Hybrid-DP** | 0.0043 | **372.44** | **26.5** |
+| Full DP | 0.0043 | 372.96 | 30.3 |
+
+Hybrid-DP matches full-DP fidelity with **~2× faster** selective fine-tuning.
+
+### MIA evaluation — privacy
+
+Membership-inference attack success vs. privacy budget ε:
+
+<p align="center">
+  <img src="assets/experiments/mia/auc_mlp_dp_modes.png" alt="MIA AUC MLP" width="400"/>
+  <img src="assets/experiments/mia/tpr_mlp_dp_modes.png" alt="TPR@1%FPR MLP" width="400"/>
+</p>
+
+<p align="center">
+  <img src="assets/experiments/mia/auc_hybrid_dp_modes.png" alt="Hybrid-DP MIA AUC" width="420"/>
+  <img src="assets/experiments/mia/tpr_hybrid_dp_modes.png" alt="Hybrid-DP TPR" width="420"/>
+</p>
+
+**UNet backbone** — same ε-sweep protocol:
+
+<p align="center">
+  <img src="assets/experiments/mia/auc_unet_dp_modes.png" alt="MIA AUC UNet" width="400"/>
+  <img src="assets/experiments/mia/tpr_unet_dp_modes.png" alt="TPR UNet" width="400"/>
+</p>
+
+### Utility under DP
+
+<p align="center">
+  <img src="assets/experiments/utility/acc_mlp_dp_modes.png" alt="Utility MLP" width="400"/>
+  <img src="assets/experiments/utility/acc_hybrid_dp_modes.png" alt="Utility Hybrid-DP" width="400"/>
+</p>
+
+Numeric summary: [`results/metrics_summary.json`](results/metrics_summary.json)
+
+| Metric | Role |
+|--------|------|
+| **FID** | Distribution distance (Inception-v3); lower is better |
+| **SSIM** | Structural match on CSI maps; higher is better |
+| **LPIPS** | Perceptual similarity (extended evaluation) |
+| **MIA AUC** | Attack separability; ≈ 0.5 indicates stronger privacy |
+
+---
+
+## Inference Demo
+
+Generate synthetic CSI batches from trained weights (or random init for architecture testing):
+
+```bash
+python demo/inference.py --arch mlp --batch-size 8 --device cpu
+python demo/inference.py --arch unet --checkpoint path/to/model.pt --batch-size 16
+```
+
+| Flag | Default | Description |
+|------|---------|-------------|
+| `--arch` | `mlp` | `mlp` or `unet` |
+| `--batch-size` | `8` | Samples per run |
+| `--checkpoint` | — | `.pt` / `.pth` weights |
+| `--output-dir` | `results/samples` | Output `.npy` path |
+| `--device` | `cuda` | `cuda` or `cpu` |
+
+**API**
+
+```python
+import torch
+from src.models.diffusion import ComplexDDPM_MLP
+
+model = ComplexDDPM_MLP().eval()
+device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+model.to(device)
+with torch.no_grad():
+    csi = model.generate(batch_size=4, device=device)  # (4, 1, 250, 90)
+```
+
+Smoke test: `python examples/quickstart.py` · Config: [`configs/demo.yaml`](configs/demo.yaml)
 
 ---
 
 ## Installation
 
-**Requirements:** Python 3.8+, PyTorch 1.12+ (CUDA optional)
-
 ```bash
-git clone https://github.com/<your-username>/hybrid-dp-wifi-csi.git
-cd hybrid-dp-wifi-csi
-python -m venv .venv
-
-# Linux / macOS
-source .venv/bin/activate
-
-# Windows
-.venv\Scripts\activate
-
+git clone https://github.com/ELSIEE1/hybrid_dp_wifi_csi.git
+cd hybrid_dp_wifi_csi
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-Install PyTorch separately if needed: [pytorch.org/get-started](https://pytorch.org/get-started/locally/).
+PyTorch: [pytorch.org/get-started](https://pytorch.org/get-started/locally/) (CUDA optional).
 
-Optional public CSI data (UT-HAR, NTU-Fi, Widar): see [`data/README.md`](data/README.md). **Not required** for the inference smoke test.
-
----
-
-## Quick start
-
-**1. Verify models run (forward pass)**
+Regenerate paper figures locally:
 
 ```bash
-python examples/quickstart.py
-```
-
-Expected output: tensor shapes for MLP and UNet forwards on `(2, 1, 250, 90)`.
-
-**2. Generate synthetic CSI (demo weights)**
-
-```bash
-python demo/inference.py --arch mlp --batch-size 8 --device cpu
-```
-
-**3. Use your own checkpoint**
-
-```bash
-python demo/inference.py \
-  --arch unet \
-  --checkpoint path/to/model.pt \
-  --batch-size 16 \
-  --output-dir results/samples
-```
-
-Outputs: `results/samples/synthetic_csi_<arch>_n<batch>.npy`.
-
-**4. Tune defaults**
-
-Edit [`configs/demo.yaml`](configs/demo.yaml) for architecture, batch size, and data root.
-
----
-
-## Inference
-
-| Argument | Default | Description |
-|----------|---------|-------------|
-| `--arch` | `mlp` | `mlp` or `unet` |
-| `--batch-size` | `8` | Number of CSI samples to generate |
-| `--checkpoint` | none | Path to `.pt` / `.pth` weights |
-| `--output-dir` | `results/samples` | Output directory for `.npy` files |
-| `--device` | `cuda` | `cuda` or `cpu` |
-
-**Python API (minimal)**
-
-```python
-import torch
-from src.models.diffusion import ComplexDDPM_MLP, ComplexDDPM_UNet
-
-device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-model = ComplexDDPM_MLP().to(device).eval()
-
-with torch.no_grad():
-    samples = model.generate(batch_size=4, device=device)  # (4, 1, 250, 90)
+pip install matplotlib
+python scripts/generate_paper_figures.py
 ```
 
 ---
 
-## Repository structure
+## Repository Structure
 
 ```
-.
-├── src/
-│   ├── models/
-│   │   ├── unet.py          # UNet backbone
-│   │   └── diffusion.py     # ComplexDDPM_MLP, ComplexDDPM_UNet
-│   └── metrics.py           # SSIM helper
-├── demo/
-│   └── inference.py         # CLI synthetic CSI generation
-├── examples/
-│   └── quickstart.py        # Architecture smoke test
-├── configs/
-│   └── demo.yaml
+hybrid_dp_wifi_csi/
 ├── assets/
-│   ├── figures/             # CSI & model illustrations
-│   └── plots/               # Experiment result plots
-├── results/
-│   └── metrics_summary.json
-├── data/
-│   └── README.md
-├── requirements.txt
-└── LICENSE
+│   ├── framework/           # Hybrid-DP pipeline diagram
+│   └── experiments/
+│       ├── fidelity/        # FID / SSIM plots
+│       ├── mia/             # Membership-inference curves
+│       ├── utility/         # Downstream utility under DP
+│       └── synthetic_csi/   # CSI tensor visualizations
+├── src/models/              # UNet + diffusion generators
+├── demo/inference.py        # Synthetic CSI generation
+├── scripts/                 # Figure regeneration
+├── results/metrics_summary.json
+└── configs/demo.yaml
 ```
-
----
-
-## Architecture
-
-| Module | Input / output | Role |
-|--------|----------------|------|
-| `UNet` | `(B, 1, 250, 90)` | Encoder–decoder with skip connections for spatial CSI |
-| `ComplexDDPM_UNet` | noisy CSI → denoised CSI | UNet-wrapped diffusion generator |
-| `ComplexDDPM_MLP` | flattened CSI + time embed | Fast noise predictor; `generate()` for synthetic batches |
-| `compute_ssim` | real vs. synthetic numpy batches | Fidelity metric for evaluation loops |
-
-<p align="center">
-  <img src="assets/figures/Models.jpg" alt="Model architectures" width="720"/>
-</p>
-
-**Hybrid-DP idea (one line):** apply DP-SGD to high-impact layers (encoder / bottleneck) instead of the full network—keeps synthetic CSI quality while reducing memorization risk. Modes compared in experiments: `none`, `full`, `hybrid`, `hybrid_no_denoiser`.
-
----
-
-## Experimental results
-
-**Setup:** UT-HAR CSI shape `1×250×90`, MLP generator, ε = 4, δ = 1e−5.
-
-| DP mode | SSIM ↑ | FID ↓ | Train time (s) |
-|---------|--------|-------|----------------|
-| none | 0.0065 | 372.48 | 55.4 |
-| **hybrid** | 0.0043 | **372.44** | **26.5** |
-| full | 0.0043 | 372.96 | 30.3 |
-
-**Takeaways**
-
-- Hybrid-DP matches full-DP on FID/SSIM with ~**2× faster** fine-tuning in this run.
-- UNet and MLP trends are consistent across ε ∈ {1, 4, 8} (see plots below).
-- Full numeric summary: [`results/metrics_summary.json`](results/metrics_summary.json).
-
----
-
-## Results & figures
-
-**Metrics**
-
-| Metric | What it measures |
-|--------|------------------|
-| **FID** | Inception-v3 distance between real and synthetic CSI (lower = closer distribution) |
-| **SSIM** | Structural similarity on CSI maps (higher = more similar structure) |
-| **LPIPS** | Perceptual distance (reported in extended runs) |
-| **MIA AUC** | Membership-inference difficulty (≈ 0.5 is better for privacy) |
-
-**Utility & privacy curves (MLP)**
-
-<p align="center">
-  <img src="assets/plots/acc_mlp_dp_modes.png" alt="Accuracy across DP modes" width="420"/>
-  <img src="assets/plots/auc_mlp_dp_modes.png" alt="MIA AUC across DP modes" width="420"/>
-</p>
-
-**UNet**
-
-<p align="center">
-  <img src="assets/plots/acc_unet_dp_modes.png" alt="UNet accuracy across DP modes" width="420"/>
-  <img src="assets/plots/auc_unet_dp_modes.png" alt="UNet MIA AUC across DP modes" width="420"/>
-</p>
-
-**CSI benchmark context (SenseFi)**
-
-<p align="center">
-  <img src="assets/figures/CSI_samples.jpg" alt="CSI samples" width="800"/>
-</p>
-
----
-
-## Data
-
-Public benchmarks (UT-HAR, NTU-Fi, Widar) can be downloaded and placed under `./data` following [`data/README.md`](data/README.md). The inference demo does not require local data when using bundled random initialization or your own checkpoint.
-
----
-
-## Privacy & differential privacy
-
-This repo ships **inference and model code** plus **published metrics and plots**. Training scripts, raw logs, and checkpoints are not included—use your own training setup or contact the author for collaboration.
-
-Hybrid-DP targets a practical trade-off: **stronger privacy than a non-private baseline** with **better utility and speed than full-model DP**, validated with FID/SSIM and membership-inference audits.
 
 ---
 
 ## Citation
 
+If you use this work, please cite:
+
 ```bibtex
-@article{yang2023benchmark,
-  title={SenseFi: A Library and Benchmark on Deep-Learning-Empowered WiFi Human Sensing},
-  author={Yang, Jianfei and Chen, Xinyan and Wang, Dazhuo and Zou, Han and others},
-  journal={Patterns}, volume={4}, number={3}, year={2023}
+@misc{hybrid_dp_wifi_csi,
+  title   = {Hybrid-Differential Privacy for WiFi CSI Diffusion Models},
+  author  = {ELSIEE1},
+  year    = {2025},
+  howpublished = {\url{https://github.com/ELSIEE1/hybrid_dp_wifi_csi}}
 }
 ```
 
 ---
 
+## Acknowledgments
+
+CSI tensor format and baseline sensing context follow the public **SenseFi** WiFi-CSI benchmark ([Yang et al., Patterns 2023](https://arxiv.org/abs/2207.07859)). DP training uses [Opacus](https://opacus.ai/). This repository releases **inference code, architectures, and published experiment figures** from the Hybrid-DP study.
+
+---
+
 ## License
 
-MIT — see [`LICENSE`](LICENSE). SenseFi upstream attribution applies to benchmark assets.
+MIT — see [`LICENSE`](LICENSE).
